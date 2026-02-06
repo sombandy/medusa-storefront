@@ -184,6 +184,84 @@ export async function setPaymentMethod(providerId: string) {
   }
 }
 
+type CheckoutContactInfo = {
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  address1: string
+  address2?: string
+  company?: string
+  city: string
+  countryCode: string
+  province: string
+  postalCode: string
+}
+
+export async function updateCartForExpressCheckout(info: CheckoutContactInfo) {
+  const cartId = cookies().get("_medusa_cart_id")?.value
+
+  if (!cartId) throw new Error("No cartId cookie found")
+
+  const address = {
+    first_name: info.firstName,
+    last_name: info.lastName,
+    address_1: info.address1 || "N/A",
+    address_2: info.address2 || "",
+    company: info.company || "",
+    postal_code: info.postalCode || "00000",
+    city: info.city || "N/A",
+    country_code: info.countryCode || "us",
+    province: info.province || "",
+    phone: info.phone || "",
+  }
+
+  const data = {
+    shipping_address: address,
+    billing_address: address,
+    email: info.email,
+  } as StorePostCartsCartReq
+
+  try {
+    await updateCart(cartId, data)
+    revalidateTag("cart")
+  } catch (error: any) {
+    throw error
+  }
+}
+
+export async function updateCartForCardPayment(info: CheckoutContactInfo) {
+  const cartId = cookies().get("_medusa_cart_id")?.value
+
+  if (!cartId) throw new Error("No cartId cookie found")
+
+  const address = {
+    first_name: info.firstName,
+    last_name: info.lastName,
+    address_1: info.address1,
+    address_2: "",
+    company: info.company || "",
+    postal_code: info.postalCode,
+    city: info.city,
+    country_code: info.countryCode,
+    province: info.province || "",
+    phone: info.phone || "",
+  }
+
+  const data = {
+    shipping_address: address,
+    billing_address: address,
+    email: info.email,
+  } as StorePostCartsCartReq
+
+  try {
+    await updateCart(cartId, data)
+    revalidateTag("cart")
+  } catch (error: any) {
+    throw error
+  }
+}
+
 export async function placeOrder() {
   const cartId = cookies().get("_medusa_cart_id")?.value
 

@@ -1,15 +1,16 @@
-import Addresses from "@modules/checkout/components/addresses"
-import Shipping from "@modules/checkout/components/shipping"
-import Payment from "@modules/checkout/components/payment"
-import Review from "@modules/checkout/components/review"
+import ExpressCheckout from "@modules/checkout/components/express-checkout"
+import CreditCardCheckout from "@modules/checkout/components/credit-card-checkout"
 import {
+  addShippingMethod,
   createPaymentSessions,
   getCustomer,
   listShippingMethods,
+  setPaymentSession,
 } from "@lib/data"
 import { cookies } from "next/headers"
 import { CartWithCheckoutStep } from "types/global"
-import { getCheckoutStep } from "@lib/util/get-checkout-step"
+import Divider from "@modules/common/components/divider"
+import { PaymentSession } from "@medusajs/medusa"
 
 export default async function CheckoutForm() {
   const cartId = cookies().get("_medusa_cart_id")?.value
@@ -18,8 +19,8 @@ export default async function CheckoutForm() {
     return null
   }
 
-  // create payment sessions and get cart
-  const cart = (await createPaymentSessions(cartId).then(
+  // Create payment sessions and get cart
+  let cart = (await createPaymentSessions(cartId).then(
     (cart) => cart
   )) as CartWithCheckoutStep
 
@@ -27,40 +28,59 @@ export default async function CheckoutForm() {
     return null
   }
 
-  cart.checkout_step = cart && getCheckoutStep(cart)
-
-  // get available shipping methods
+  // Auto-select first available shipping method if none set
   const availableShippingMethods = await listShippingMethods(
     cart.region_id
   ).then((methods) => methods?.filter((m) => !m.is_return))
 
-  if (!availableShippingMethods) {
+  const firstShippingMethodId = availableShippingMethods?.[0]?.id
+  if (firstShippingMethodId && cart.shipping_methods.length === 0) {
+    try {
+      await addShippingMethod({
+        cartId,
+        shippingMethodId: firstShippingMethodId,
+      })
+    } catch (e) {
+      // Shipping method may already be set or not available
+      console.error("Failed to auto-set shipping method:", e)
+    }
+  }
+
+  // Auto-select stripe payment session if not already set
+  const stripeSession = cart.payment_sessions?.find(
+    (s: PaymentSession) => s.provider_id === "stripe"
+  )
+  if (!cart.payment_session && stripeSession) {
+    try {
+      await setPaymentSession({ cartId, providerId: "stripe" })
+    } catch (e) {
+      console.error("Failed to auto-set payment session:", e)
+    }
+  }
+
+  // Refetch cart after auto-setting shipping and payment
+  cart = (await createPaymentSessions(cartId).then(
+    (cart) => cart
+  )) as CartWithCheckoutStep
+
+  if (!cart) {
     return null
   }
 
-  // get customer if logged in
+  // Get customer if logged in
   const customer = await getCustomer()
 
   return (
     <div>
       <div className="w-full grid grid-cols-1 gap-y-8">
         <div>
-          <Addresses cart={cart} customer={customer} />
+          <ExpressCheckout cart={cart} />
         </div>
 
-        <div>
-          <Shipping
-            cart={cart}
-            availableShippingMethods={availableShippingMethods}
-          />
-        </div>
+        <Divider />
 
         <div>
-          <Payment cart={cart} />
-        </div>
-
-        <div>
-          <Review cart={cart} />
+          <CreditCardCheckout cart={cart} customer={customer} />
         </div>
       </div>
     </div>

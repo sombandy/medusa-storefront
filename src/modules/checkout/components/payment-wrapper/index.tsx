@@ -4,7 +4,6 @@ import { Cart, PaymentSession } from "@medusajs/medusa"
 import { loadStripe } from "@stripe/stripe-js"
 import React from "react"
 import StripeWrapper from "./stripe-wrapper"
-import { PayPalScriptProvider } from "@paypal/react-paypal-js"
 import { createContext } from "react"
 
 type WrapperProps = {
@@ -17,43 +16,27 @@ export const StripeContext = createContext(false)
 const stripeKey = process.env.NEXT_PUBLIC_STRIPE_KEY
 const stripePromise = stripeKey ? loadStripe(stripeKey) : null
 
-const paypalClientId = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID
-
 const Wrapper: React.FC<WrapperProps> = ({ cart, children }) => {
-  const paymentSession = cart.payment_session as PaymentSession
+  // Look for a stripe session in payment_sessions (all available) or payment_session (selected)
+  const selectedSession = cart.payment_session as PaymentSession | null
+  const stripeSession =
+    selectedSession?.provider_id?.includes("stripe")
+      ? selectedSession
+      : cart.payment_sessions?.find((s: PaymentSession) =>
+          s.provider_id?.includes("stripe")
+        ) || null
 
-  const isStripe = paymentSession?.provider_id?.includes("stripe")
-
-  if (isStripe && paymentSession && stripePromise) {
+  if (stripeSession && stripePromise) {
     return (
       <StripeContext.Provider value={true}>
         <StripeWrapper
-          paymentSession={paymentSession}
+          paymentSession={stripeSession}
           stripeKey={stripeKey}
           stripePromise={stripePromise}
         >
           {children}
         </StripeWrapper>
       </StripeContext.Provider>
-    )
-  }
-
-  if (
-    paymentSession?.provider_id === "paypal" &&
-    paypalClientId !== undefined &&
-    cart
-  ) {
-    return (
-      <PayPalScriptProvider
-        options={{
-          "client-id": "test",
-          currency: cart?.region.currency_code.toUpperCase(),
-          intent: "authorize",
-          components: "buttons",
-        }}
-      >
-        {children}
-      </PayPalScriptProvider>
     )
   }
 
